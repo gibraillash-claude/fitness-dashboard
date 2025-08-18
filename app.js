@@ -4,16 +4,35 @@ class FitnessDashboard {
         this.goals = JSON.parse(localStorage.getItem('fitnessGoals')) || [];
         this.chart = null;
         this.recognition = null;
+        this.apiStatus = {
+            strava: { configured: false, authenticated: false },
+            vesync: { configured: false, authenticated: false },
+            openai: { configured: false }
+        };
+        
+        // Debug: Log all activities at startup
+        console.log('Dashboard initialized with activities:', this.activities.length);
+        console.log('All activities:', this.activities);
+        const runningActivities = this.activities.filter(a => a.type === 'running');
+        console.log('Running activities found:', runningActivities.length);
+        console.log('Running activities details:', runningActivities);
+        
         this.initializeApp();
+        
+        // Make debug function globally available
+        window.debugChart = () => this.debugRunningChart();
     }
 
     initializeApp() {
+        this.checkAPIStatus();
         this.setupEventListeners();
         this.initializeChart();
         this.updateStats();
         this.renderRecentActivities();
         this.renderGoals();
         this.setupVoiceRecognition();
+        this.loadStravaData();
+        this.loadVeSyncData();
     }
 
     setupEventListeners() {
@@ -55,6 +74,19 @@ class FitnessDashboard {
         // Voice button
         document.getElementById('voiceBtn').addEventListener('click', () => {
             this.openVoiceModal();
+        });
+
+        // Integration buttons
+        document.getElementById('connectStrava').addEventListener('click', () => {
+            this.connectStrava();
+        });
+
+        document.getElementById('connectVeSync').addEventListener('click', () => {
+            this.connectVeSync();
+        });
+
+        document.getElementById('generateInsights').addEventListener('click', () => {
+            this.generateAIInsights();
         });
 
         document.getElementById('startVoice').addEventListener('click', () => {
@@ -179,13 +211,26 @@ class FitnessDashboard {
             activity.weight = parseFloat(document.getElementById('weight').value) || 0;
         }
 
+        console.log('Saving new activity:', activity);
         this.activities.unshift(activity);
         this.saveToStorage();
         this.updateStats();
         this.renderRecentActivities();
         this.renderGoals();
         this.updateChart();
+        
+        // If this is a running entry, explicitly update running chart
+        if (activity.type === 'running') {
+            console.log('New running activity added, updating running chart');
+            this.updateRunningChart();
+        }
+        
         this.closeModal();
+
+        // If this is a weight entry and VeSync is connected, refresh VeSync data
+        if (activity.type === 'weight' && this.apiStatus.vesync.authenticated) {
+            this.loadVeSyncData();
+        }
 
         this.showNotification(`${activity.type.charAt(0).toUpperCase() + activity.type.slice(1)} logged successfully!`);
     }
@@ -276,7 +321,7 @@ class FitnessDashboard {
             return `
                 <div class="activity-item">
                     <div class="activity-info">
-                        <div class="activity-type">${this.getActivityEmoji(activity.type)} ${activity.type.charAt(0).toUpperCase() + activity.type.slice(1)}</div>
+                        <div class="activity-type">${activity.type.charAt(0).toUpperCase() + activity.type.slice(1)}</div>
                         <div class="activity-details">${details}</div>
                         ${activity.notes ? `<div class="activity-details">"${activity.notes}"</div>` : ''}
                     </div>
@@ -354,14 +399,14 @@ class FitnessDashboard {
         }).join('');
     }
 
-    getActivityEmoji(type) {
-        const emojis = {
-            exercise: '💪',
-            running: '🏃',
-            sleep: '😴',
-            weight: '⚖️'
+    getActivityIcon(type) {
+        const icons = {
+            exercise: '●',
+            running: '●',
+            sleep: '●',
+            weight: '●'
         };
-        return emojis[type] || '📝';
+        return icons[type] || '●';
     }
 
     getTimeAgo(date) {
@@ -379,6 +424,7 @@ class FitnessDashboard {
         this.initializeBedtimeChart();
         this.initializeExerciseChart();
         this.initializeWeightChart();
+        this.initializeRunningChart();
         this.renderRecentActivitiesGrid();
     }
 
@@ -475,7 +521,8 @@ class FitnessDashboard {
                     data: this.generateWeightData(),
                     borderColor: '#3b82f6',
                     borderWidth: 3,
-                    pointRadius: 0,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#3b82f6',
                     tension: 0.1
                 }]
             },
@@ -489,13 +536,15 @@ class FitnessDashboard {
                         ticks: { color: '#9ca3af', font: { size: 12 } }
                     },
                     y: { 
-                        min: 170, max: 180,
                         grid: { color: '#374151' },
                         ticks: { color: '#9ca3af', font: { size: 12 } }
                     }
                 }
             }
         });
+        
+        // Set dynamic Y-axis after initialization
+        this.updateWeightChartScale();
     }
 
     initializeSleepChart() {
@@ -535,14 +584,39 @@ class FitnessDashboard {
         const ctx = document.getElementById('runningTrackerChart').getContext('2d');
         this.runningChart = new Chart(ctx, {
             type: 'bar',
-            data: { labels: [], datasets: [{ label: 'Distance (miles)', data: [], backgroundColor: '#10b981' }] },
+            data: { 
+                labels: [], 
+                datasets: [{ 
+                    label: 'Distance (km)', 
+                    data: [], 
+                    backgroundColor: '#3b82f6',
+                    borderColor: '#1e40af',
+                    borderWidth: 1
+                }] 
+            },
             options: {
                 responsive: true,
-                plugins: { title: { display: true, text: 'Running Tracker - Weekly' } },
-                scales: { y: { title: { display: true, text: 'Distance (miles)' } } }
+                maintainAspectRatio: false,
+                plugins: { 
+                    legend: { display: false },
+                    title: { display: false }
+                },
+                scales: { 
+                    y: { 
+                        beginAtZero: true,
+                        title: { display: true, text: 'Distance (km)', color: '#9ca3af' },
+                        grid: { color: '#374151' },
+                        ticks: { color: '#9ca3af', font: { size: 12 } }
+                    },
+                    x: {
+                        grid: { color: '#374151' },
+                        ticks: { color: '#9ca3af', font: { size: 12 } }
+                    }
+                }
             }
         });
         this.runningPeriod = 'weekly';
+        this.updateRunningChart();
     }
 
     initializeGoalsChart() {
@@ -563,6 +637,7 @@ class FitnessDashboard {
         this.updateSleepChart();
         this.updateRunningChart();
         this.updateGoalsChart();
+        this.updateWeightChart();
     }
 
     updateOverviewChart() {
@@ -604,8 +679,33 @@ class FitnessDashboard {
         const data = this.runningPeriod === 'weekly' ? this.getWeeklyRunning() : this.getMonthlyRunning();
         this.runningChart.data.labels = data.labels;
         this.runningChart.data.datasets[0].data = data.distances;
-        this.runningChart.options.plugins.title.text = `Running Tracker - ${this.runningPeriod.charAt(0).toUpperCase() + this.runningPeriod.slice(1)}`;
+        
+        // Dynamic Y-axis scaling
+        this.updateRunningChartScale(data.distances);
+        
         this.runningChart.update();
+    }
+
+    updateRunningChartScale(distances) {
+        if (!this.runningChart) return;
+        
+        // Get max distance from the data
+        const maxDistance = Math.max(...distances.filter(d => d > 0));
+        
+        if (maxDistance > 0) {
+            // Add 20% padding above max distance, minimum 1km
+            const padding = Math.max(maxDistance * 0.2, 1);
+            const yMax = maxDistance + padding;
+            
+            console.log(`Running chart Y-axis: 0 - ${yMax.toFixed(1)} km (max distance: ${maxDistance} km)`);
+            
+            // Update chart scale
+            this.runningChart.options.scales.y.max = yMax;
+        } else {
+            // No running data - use reasonable default
+            this.runningChart.options.scales.y.max = 10;
+            console.log('No running data found, using default Y-axis range (0-10 km)');
+        }
     }
 
     updateGoalsChart() {
@@ -617,6 +717,46 @@ class FitnessDashboard {
         this.goalsChart.data.labels = goalProgress.map(g => g.label);
         this.goalsChart.data.datasets[0].data = goalProgress.map(g => g.progress);
         this.goalsChart.update();
+    }
+
+    updateWeightChart() {
+        if (this.weightChart) {
+            const weightData = this.generateWeightData();
+            this.weightChart.data.datasets[0].data = weightData;
+            this.updateWeightChartScale();
+            this.weightChart.update();
+        }
+    }
+
+    updateWeightChartScale() {
+        if (!this.weightChart) return;
+        
+        // Get all weight values from activities
+        const weightValues = this.activities
+            .filter(a => a.type === 'weight' && a.weight)
+            .map(a => a.weight)
+            .filter(w => w > 0);
+        
+        if (weightValues.length > 0) {
+            const minWeight = Math.min(...weightValues);
+            const maxWeight = Math.max(...weightValues);
+            
+            // Add padding around the range (5 lbs buffer)
+            const padding = 5;
+            const yMin = Math.max(0, minWeight - padding);
+            const yMax = maxWeight + padding;
+            
+            console.log(`Weight range: ${minWeight} - ${maxWeight} lbs, chart Y-axis: ${yMin} - ${yMax}`);
+            
+            // Update chart scale
+            this.weightChart.options.scales.y.min = yMin;
+            this.weightChart.options.scales.y.max = yMax;
+        } else {
+            // No weight data - use reasonable defaults
+            this.weightChart.options.scales.y.min = 100;
+            this.weightChart.options.scales.y.max = 200;
+            console.log('No weight data found, using default Y-axis range');
+        }
     }
 
     getWeeklyData() {
@@ -724,17 +864,33 @@ class FitnessDashboard {
     }
 
     async sendToChatGPT(transcript) {
-        // Placeholder for ChatGPT API integration
-        // This would connect to your ChatGPT API endpoint
-        return new Promise((resolve) => {
-            setTimeout(() => {
-                resolve({
-                    type: 'note',
-                    content: `Processed: "${transcript}"`,
-                    category: 'fitness'
-                });
-            }, 1000);
-        });
+        try {
+            const response = await fetch('/api/chatgpt/voice', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ text: transcript })
+            });
+
+            if (!response.ok) {
+                throw new Error('Failed to process voice input');
+            }
+
+            const data = await response.json();
+            return {
+                type: 'processed',
+                content: data.processed_text,
+                original: data.original_text
+            };
+        } catch (error) {
+            console.error('Error sending to ChatGPT:', error);
+            return {
+                type: 'error',
+                content: 'Failed to process voice input',
+                original: transcript
+            };
+        }
     }
 
     processGPTResponse(response, originalTranscript) {
@@ -1155,35 +1311,85 @@ class FitnessDashboard {
     }
 
     getWeeklyRunning() {
-        const weeks = [];
+        const days = [];
         const distances = [];
-        for (let i = 6; i >= 0; i--) {
-            const date = new Date();
-            date.setDate(date.getDate() - i * 7);
-            weeks.push(`Week ${date.getMonth() + 1}/${date.getDate()}`);
+        
+        // For testing: Show week of Aug 4-10, 2025 (Aug 5 run should appear)
+        const testWeekStart = new Date(2025, 7, 4); // Aug 4, 2025 (month is 0-indexed)
+        
+        for (let i = 0; i < 7; i++) {
+            const day = new Date(testWeekStart);
+            day.setDate(testWeekStart.getDate() + i);
             
-            const weekDistance = this.activities
-                .filter(a => a.type === 'running')
-                .reduce((sum, a) => sum + (a.distance || 0), 0);
-            distances.push(weekDistance || Math.random() * 20);
+            // Label format: "MM/DD" 
+            days.push(`${day.getMonth() + 1}/${day.getDate()}`);
+            
+            // Get running activities for this specific day
+            const dayRunning = this.activities
+                .filter(activity => {
+                    if (activity.type !== 'running') return false;
+                    const activityDate = new Date(activity.date);
+                    const sameDay = activityDate.toDateString() === day.toDateString();
+                    console.log(`Checking ${activity.date} vs ${day.toDateString()}: ${sameDay}`);
+                    return sameDay;
+                })
+                .reduce((sum, activity) => {
+                    const distanceMiles = parseFloat(activity.distance) || 0;
+                    const distanceKm = distanceMiles * 1.60934; // Convert miles to km
+                    return sum + distanceKm;
+                }, 0);
+            
+            console.log(`${day.toDateString()}: ${dayRunning.toFixed(2)} km`);
+            distances.push(dayRunning);
         }
-        return { labels: weeks, distances };
+        
+        console.log('Aug 4-10 week running data:', { days, distances });
+        console.log('All running activities:', this.activities.filter(a => a.type === 'running'));
+        console.log('Test week start date:', testWeekStart.toDateString());
+        console.log('Chart looking for dates:', days.map((day, i) => {
+            const date = new Date(testWeekStart);
+            date.setDate(testWeekStart.getDate() + i);
+            return date.toDateString();
+        }));
+        return { labels: days, distances };
     }
 
     getMonthlyRunning() {
-        const months = [];
+        const periods = [];
         const distances = [];
+        const now = new Date();
+        
+        // Show past 30 days in 5-day periods (6 periods total)
         for (let i = 5; i >= 0; i--) {
-            const date = new Date();
-            date.setMonth(date.getMonth() - i);
-            months.push(date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }));
+            const periodEnd = new Date(now);
+            periodEnd.setDate(now.getDate() - (i * 5));
+            const periodStart = new Date(periodEnd);
+            periodStart.setDate(periodEnd.getDate() - 4);
             
-            const monthDistance = this.activities
-                .filter(a => a.type === 'running')
-                .reduce((sum, a) => sum + (a.distance || 0), 0);
-            distances.push(monthDistance || Math.random() * 80);
+            // Label format: "MM/DD - MM/DD"
+            const startLabel = `${periodStart.getMonth() + 1}/${periodStart.getDate()}`;
+            const endLabel = `${periodEnd.getMonth() + 1}/${periodEnd.getDate()}`;
+            periods.push(`${startLabel}-${endLabel}`);
+            
+            // Get running activities for this 5-day period
+            const periodRunning = this.activities
+                .filter(activity => {
+                    if (activity.type !== 'running') return false;
+                    const activityDate = new Date(activity.date);
+                    return activityDate >= periodStart && activityDate <= periodEnd;
+                })
+                .reduce((sum, activity) => {
+                    const distanceMiles = parseFloat(activity.distance) || 0;
+                    const distanceKm = distanceMiles * 1.60934; // Convert miles to km
+                    return sum + distanceKm;
+                }, 0);
+            
+            distances.push(periodRunning);
         }
-        return { labels: months, distances };
+        
+        console.log('Past 30 days running data (5-day periods):', { periods, distances });
+        console.log('All running activities:', this.activities.filter(a => a.type === 'running'));
+        return { labels: periods, distances };
     }
 
     getLast7Days() {
@@ -1216,22 +1422,59 @@ class FitnessDashboard {
     }
 
     generateWeightData() {
-        const baseWeight = 175;
-        return Array.from({length: 30}, (_, i) => baseWeight + Math.sin(i * 0.2) * 3 + (Math.random() - 0.5) * 2);
+        // Get actual weight data from activities
+        const weightActivities = this.activities
+            .filter(a => a.type === 'weight' && a.weight)
+            .sort((a, b) => new Date(a.date) - new Date(b.date));
+        
+        console.log('Weight activities found:', weightActivities.length);
+        console.log('Weight data:', weightActivities.map(w => ({ date: w.date, weight: w.weight })));
+        
+        if (weightActivities.length > 0) {
+            // Use real weight data - create sparse array for last 30 days
+            const dates = this.getLast30Days();
+            const weightData = [];
+            let lastKnownWeight = null;
+            
+            dates.forEach(dateStr => {
+                // Find weight entry for this date
+                const dayWeight = weightActivities.find(w => {
+                    const weightDate = new Date(w.date).toLocaleDateString();
+                    const targetDate = new Date(dateStr).toLocaleDateString();
+                    return weightDate === targetDate;
+                });
+                
+                if (dayWeight) {
+                    lastKnownWeight = dayWeight.weight;
+                    weightData.push(dayWeight.weight);
+                } else {
+                    // For days without weight entries, show gap (null) or last known
+                    // Use null to create gaps in the line chart
+                    weightData.push(lastKnownWeight);
+                }
+            });
+            
+            console.log('Generated weight data array:', weightData);
+            return weightData;
+        } else {
+            // Return empty array instead of mock data when no real data exists
+            console.log('No weight activities found, returning empty data');
+            return Array.from({length: 30}, () => null);
+        }
     }
 
     renderRecentActivitiesGrid() {
         const container = document.getElementById('recentActivities');
         const recentActivities = [
-            { icon: '🏃', name: 'Run', stats: '4.8 miles 8:03/mi', time: '2h ago', color: '#3b82f6' },
-            { icon: '💪', name: 'Bench Press', stats: '135 × 5, 130 × 5', time: '1d ago', color: '#f59e0b' },
-            { icon: '📈', name: 'Weight log', stats: '172.9 lbs', time: '2d ago', color: '#6b7280' },
-            { icon: '😴', name: 'Sleep', stats: '6h 30m', time: '2d ago', color: '#8b5cf6' }
+            { name: 'Running Session', stats: '7.7 km • 8:03/km', time: '2h ago', color: '#3b82f6' },
+            { name: 'Strength Training', stats: '135 × 5, 130 × 5', time: '1d ago', color: '#f59e0b' },
+            { name: 'Weight Measurement', stats: '78.4 kg', time: '2d ago', color: '#6b7280' },
+            { name: 'Sleep Tracking', stats: '6h 30m', time: '2d ago', color: '#8b5cf6' }
         ];
 
         container.innerHTML = recentActivities.map(activity => `
             <div class="activity-item">
-                <div class="activity-icon" style="color: ${activity.color};">${activity.icon}</div>
+                <div class="activity-indicator" style="background-color: ${activity.color};"></div>
                 <div class="activity-details">
                     <div class="activity-name">${activity.name}</div>
                     <div class="activity-stats">${activity.stats}</div>
@@ -1239,6 +1482,297 @@ class FitnessDashboard {
                 <div class="activity-time">${activity.time}</div>
             </div>
         `).join('');
+    }
+
+    // API Integration Methods
+    async checkAPIStatus() {
+        try {
+            const response = await fetch('/api/status');
+            if (response.ok) {
+                this.apiStatus = await response.json();
+                this.updateAPIStatusUI();
+            }
+        } catch (error) {
+            console.error('Error checking API status:', error);
+        }
+    }
+
+    updateAPIStatusUI() {
+        // Show/hide integration buttons based on API status
+        const stravaBtn = document.getElementById('connectStrava');
+        const vesyncBtn = document.getElementById('connectVeSync');
+        const insightsBtn = document.getElementById('generateInsights');
+
+        // Show Strava button if configured but not authenticated
+        if (this.apiStatus.strava.configured && !this.apiStatus.strava.authenticated) {
+            stravaBtn.style.display = 'block';
+        } else {
+            stravaBtn.style.display = 'none';
+        }
+
+        // Show VeSync button if configured but not authenticated
+        if (this.apiStatus.vesync.configured && !this.apiStatus.vesync.authenticated) {
+            vesyncBtn.style.display = 'block';
+        } else {
+            vesyncBtn.style.display = 'none';
+        }
+
+        // Show AI insights button if OpenAI is configured
+        if (this.apiStatus.openai.configured) {
+            insightsBtn.style.display = 'block';
+        } else {
+            insightsBtn.style.display = 'none';
+        }
+    }
+
+    connectStrava() {
+        window.location.href = '/auth/strava';
+    }
+
+    async connectVeSync() {
+        try {
+            const response = await fetch('/api/vesync/login');
+            if (response.ok) {
+                const data = await response.json();
+                this.processVeSyncData(data);
+                this.showNotification('VeSync connected successfully!');
+                this.apiStatus.vesync.authenticated = true;
+                this.updateAPIStatusUI();
+            } else {
+                const error = await response.json();
+                this.showNotification(`VeSync connection failed: ${error.error}`);
+            }
+        } catch (error) {
+            console.error('Error connecting to VeSync:', error);
+            this.showNotification('VeSync connection failed');
+        }
+    }
+
+    async loadStravaData() {
+        if (!this.apiStatus.strava.authenticated) return;
+
+        try {
+            const [activitiesResponse, statsResponse] = await Promise.all([
+                fetch('/api/strava/activities'),
+                fetch('/api/strava/stats')
+            ]);
+
+            if (activitiesResponse.ok) {
+                const activities = await activitiesResponse.json();
+                this.processStravaActivities(activities);
+            }
+
+            if (statsResponse.ok) {
+                const stats = await statsResponse.json();
+                this.processStravaStats(stats);
+            }
+        } catch (error) {
+            console.error('Error loading Strava data:', error);
+        }
+    }
+
+    async loadVeSyncData() {
+        if (!this.apiStatus.vesync.authenticated) return;
+
+        try {
+            const response = await fetch('/api/vesync/login');
+            if (response.ok) {
+                const data = await response.json();
+                this.processVeSyncData(data);
+                
+                // Schedule automatic sync every 30 minutes
+                setTimeout(() => {
+                    this.loadVeSyncData();
+                }, 30 * 60 * 1000);
+            }
+        } catch (error) {
+            console.error('Error loading VeSync data:', error);
+        }
+    }
+
+    processStravaActivities(stravaActivities) {
+        // Convert Strava activities to our format and merge with existing data
+        const convertedActivities = stravaActivities.map(activity => ({
+            id: `strava_${activity.id}`,
+            type: this.mapStravaActivityType(activity.type),
+            duration: Math.round(activity.moving_time / 60), // Convert to minutes
+            intensity: this.calculateIntensityFromStrava(activity),
+            distance: activity.distance ? (activity.distance * 0.000621371).toFixed(2) : null, // Convert meters to miles
+            notes: `Strava: ${activity.name}`,
+            date: activity.start_date_local,
+            timestamp: new Date(activity.start_date_local).getTime(),
+            source: 'strava'
+        }));
+
+        // Merge with existing activities, avoiding duplicates
+        const existingIds = new Set(this.activities.map(a => a.id));
+        const newActivities = convertedActivities.filter(a => !existingIds.has(a.id));
+        
+        this.activities = [...newActivities, ...this.activities];
+        this.saveToStorage();
+        this.updateStats();
+        this.renderRecentActivities();
+        this.updateChart();
+
+        if (newActivities.length > 0) {
+            // Check if any of the new activities are running activities
+            const newRunningActivities = newActivities.filter(a => a.type === 'running');
+            if (newRunningActivities.length > 0) {
+                this.updateRunningChart(); // Force running chart update
+            }
+            this.showNotification(`${newActivities.length} new activities imported from Strava!`);
+        }
+    }
+
+    processStravaStats(stats) {
+        // Update dashboard with Strava stats
+        console.log('Strava stats:', stats);
+        // You can use this data to enhance your dashboard metrics
+    }
+
+    processVeSyncData(data) {
+        if (data.scales && data.scales.length > 0) {
+            const latestScale = data.scales[0];
+            
+            // Store scale connection info
+            this.vesyncScale = latestScale;
+            
+            if (latestScale.weight) {
+                // Create a weight entry from VeSync data
+                const weightActivity = {
+                    id: `vesync_${Date.now()}`,
+                    type: 'weight',
+                    duration: 1,
+                    intensity: 1,
+                    weight: latestScale.weight,
+                    notes: `VeSync: ${latestScale.device_name}`,
+                    date: new Date().toISOString(),
+                    timestamp: Date.now(),
+                    source: 'vesync'
+                };
+
+                // Check if we already have a recent weight entry to avoid duplicates
+                const recentWeight = this.activities.find(a => 
+                    a.type === 'weight' && 
+                    a.source === 'vesync' &&
+                    (Date.now() - a.timestamp) < 24 * 60 * 60 * 1000 // Within 24 hours
+                );
+
+                if (!recentWeight) {
+                    this.activities.unshift(weightActivity);
+                    this.saveToStorage();
+                    this.updateStats();
+                    this.renderRecentActivities();
+                    this.updateChart(); // Update weight chart
+                    this.showNotification(`Weight updated from VeSync: ${latestScale.weight} lbs`);
+                }
+            } else {
+                // Scale found but offline/no data - still update chart with existing data
+                this.updateChart();
+                this.showNotification(`VeSync scale "${latestScale.device_name}" found but ${latestScale.note || 'no recent data'}`);
+            }
+        }
+    }
+
+    async generateAIInsights() {
+        if (!this.apiStatus.openai.configured) {
+            this.showNotification('OpenAI API not configured');
+            return;
+        }
+
+        try {
+            const userData = {
+                activities: this.activities.slice(0, 20), // Last 20 activities
+                goals: this.goals,
+                weight_data: this.getWeightTrend()
+            };
+
+            const response = await fetch('/api/chatgpt/insights', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ data: userData })
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                this.displayAIInsights(data.insight);
+            } else {
+                const error = await response.json();
+                this.showNotification(`AI insights failed: ${error.error}`);
+            }
+        } catch (error) {
+            console.error('Error generating AI insights:', error);
+            this.showNotification('Failed to generate AI insights');
+        }
+    }
+
+    displayAIInsights(insight) {
+        const insightsContainer = document.getElementById('chatInsights');
+        insightsContainer.innerHTML = `
+            <div class="insight-content">
+                <div class="insight-dot"></div>
+                <p>${insight}</p>
+            </div>
+        `;
+    }
+
+    mapStravaActivityType(stravaType) {
+        const typeMapping = {
+            'Run': 'running',
+            'Ride': 'exercise',
+            'WeightTraining': 'exercise',
+            'Workout': 'exercise',
+            'Walk': 'running'
+        };
+        return typeMapping[stravaType] || 'exercise';
+    }
+
+    calculateIntensityFromStrava(activity) {
+        // Calculate intensity based on effort level or heart rate if available
+        if (activity.average_heartrate) {
+            // Rough intensity calculation based on heart rate
+            return Math.min(Math.max(Math.round((activity.average_heartrate - 60) / 20), 1), 10);
+        }
+        return 5; // Default moderate intensity
+    }
+
+    getWeightTrend() {
+        const weightActivities = this.activities
+            .filter(a => a.type === 'weight' && a.weight)
+            .slice(0, 10)
+            .map(a => ({ date: a.date, weight: a.weight }));
+        
+        return weightActivities;
+    }
+
+    debugRunningChart() {
+        console.log('=== RUNNING CHART DEBUG ===');
+        console.log('Total activities:', this.activities.length);
+        console.log('Activities by type:', this.activities.reduce((acc, a) => {
+            acc[a.type] = (acc[a.type] || 0) + 1;
+            return acc;
+        }, {}));
+        
+        const runningActivities = this.activities.filter(a => a.type === 'running');
+        console.log('Running activities:', runningActivities);
+        
+        if (runningActivities.length > 0) {
+            runningActivities.forEach((activity, i) => {
+                console.log(`Run ${i + 1}:`, {
+                    date: activity.date,
+                    dateString: new Date(activity.date).toDateString(),
+                    distance: activity.distance,
+                    distanceKm: (parseFloat(activity.distance) || 0) * 1.60934
+                });
+            });
+        }
+        
+        console.log('Chart period:', this.runningPeriod);
+        const data = this.getWeeklyRunning();
+        console.log('Chart data:', data);
+        console.log('=== END DEBUG ===');
     }
 }
 

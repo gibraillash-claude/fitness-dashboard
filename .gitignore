@@ -1,1 +1,32 @@
+# Environment variables
 .env
+
+# Python virtual environment
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# System files
+.DS_Store
+.bash_history
+.bash_logout
+.bashrc
+.cache/
+.claude*
+.landscape/
+.motd_shown
+.npm/
+.profile
+.sudo_as_admin_successful
+
+# Development files
+check_all_devices.py
+test_vesync.py
+vesync_history_check.py
+force_vesync_sync.py
+add_test_weight.py
+debug_vesync_raw.py
+
+# Templates folder (if not needed)
+templates/

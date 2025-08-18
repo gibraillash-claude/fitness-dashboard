@@ -12,9 +12,12 @@
 <body>
     <div class="container">
         <header>
-            <h1>🏃‍♂️ Fitness Dashboard</h1>
+            <h1>Fitness Dashboard</h1>
             <div class="header-actions">
-                <button id="voiceBtn" class="voice-btn">🎤 Voice Assistant</button>
+                <button id="connectStrava" class="header-btn" style="display: none;">Connect Strava</button>
+                <button id="connectVeSync" class="header-btn" style="display: none;">Connect VeSync</button>
+                <button id="generateInsights" class="header-btn" style="display: none;">Generate AI Insights</button>
+                <button id="voiceBtn" class="voice-btn">Voice Assistant</button>
             </div>
         </header>
 
@@ -92,11 +95,17 @@
                     </div>
                 </div>
 
-                <!-- Placeholder -->
-                <div class="card placeholder">
-                    <h3>Nutrition</h3>
-                    <div class="placeholder-content">
-                        <p>Coming soon - nutrition tracking integration</p>
+                <!-- Running Chart -->
+                <div class="card running-chart">
+                    <div class="chart-header">
+                        <h3>Running Distance</h3>
+                        <div class="chart-tabs">
+                            <button class="sub-tab active" data-period="weekly">Week</button>
+                            <button class="sub-tab" data-period="monthly">Month</button>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="runningTrackerChart"></canvas>
                     </div>
                 </div>
             </div>
@@ -146,7 +155,7 @@
                 <h2>Voice Input</h2>
                 <div class="voice-status">
                     <div id="voiceStatus">Click to start speaking...</div>
-                    <button id="startVoice" class="voice-record-btn">🎤 Start</button>
+                    <button id="startVoice" class="voice-record-btn">Start</button>
                 </div>
                 <div id="voiceTranscript" class="voice-transcript"></div>
             </div>
@@ -215,8 +224,8 @@
                         <h3>Export Your Data</h3>
                         <p>Download your fitness data in different formats:</p>
                         <div class="export-buttons">
-                            <button id="exportJSON" class="export-btn">📄 Export as JSON</button>
-                            <button id="exportCSV" class="export-btn">📊 Export as CSV</button>
+                            <button id="exportJSON" class="export-btn">Export as JSON</button>
+                            <button id="exportCSV" class="export-btn">Export as CSV</button>
                         </div>
                         <div class="export-options">
                             <label>
@@ -235,12 +244,12 @@
                         <p>Upload a previously exported JSON file to restore your data:</p>
                         <div class="file-upload">
                             <input type="file" id="importFile" accept=".json" style="display: none;">
-                            <button id="selectFileBtn" class="import-btn">📁 Select File</button>
+                            <button id="selectFileBtn" class="import-btn">Select File</button>
                             <span id="fileName" class="file-name"></span>
                         </div>
-                        <button id="importBtn" class="import-btn" disabled>🔄 Import Data</button>
+                        <button id="importBtn" class="import-btn" disabled>Import Data</button>
                         <div class="import-warning">
-                            <p><strong>⚠️ Warning:</strong> Importing will merge with your existing data. Duplicate activities may be created.</p>
+                            <p><strong>Warning:</strong> Importing will merge with your existing data. Duplicate activities may be created.</p>
                         </div>
                     </div>
                 </div>
@@ -266,7 +275,7 @@
                                 <span id="firstActivity" class="stat-number">-</span>
                             </div>
                         </div>
-                        <button id="clearDataBtn" class="danger-btn">🗑️ Clear All Data</button>
+                        <button id="clearDataBtn" class="danger-btn">Clear All Data</button>
                     </div>
                 </div>
             </div>
