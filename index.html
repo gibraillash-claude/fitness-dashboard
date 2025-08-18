@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Personal Fitness Dashboard">
+    <meta name="theme-color" content="#2563eb">
+    <title>Fitness Dashboard</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏃‍♂️ Fitness Dashboard</h1>
+            <div class="header-actions">
+                <button id="voiceBtn" class="voice-btn">🎤 Voice Assistant</button>
+            </div>
+        </header>
+
+        <main>
+            <div class="dashboard-grid">
+                <!-- Time to Bed Chart -->
+                <div class="card chart1">
+                    <h3>Time to Bed</h3>
+                    <div class="chart-container">
+                        <canvas id="bedtimeChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Exercise Progress Chart -->
+                <div class="card chart2">
+                    <h3>Exercise Progress</h3>
+                    <div class="chart-container">
+                        <canvas id="exerciseChart"></canvas>
+                    </div>
+                    <div class="legend">
+                        <span class="legend-item"><div class="legend-color red"></div>Squat</span>
+                        <span class="legend-item"><div class="legend-color amber"></div>Bench</span>
+                        <span class="legend-item"><div class="legend-color green"></div>Deadlift</span>
+                        <span class="legend-item"><div class="legend-color purple"></div>Overhead Press</span>
+                        <span class="legend-item"><div class="legend-color blue"></div>Row</span>
+                    </div>
+                </div>
+
+                <!-- Weight Trend Chart -->
+                <div class="card chart3">
+                    <h3>Weight Trend</h3>
+                    <div class="chart-container">
+                        <canvas id="weightChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Goals -->
+                <div class="card chart4">
+                    <h3>Goals</h3>
+                    <div class="goals-content">
+                        <div class="goal-item">
+                            <div class="goal-header">
+                                <span>Run 20 miles this week</span>
+                                <span class="goal-percent">76%</span>
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: 76%"></div>
+                            </div>
+                        </div>
+                        <div class="goal-item">
+                            <div class="goal-header">
+                                <span>Lose 5 lbs by May 1</span>
+                                <span class="goal-percent">40%</span>
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: 40%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Activity -->
+                <div class="card recent-activity">
+                    <h3>Recent Activity</h3>
+                    <div id="recentActivities" class="activity-content">
+                        <!-- Activities will be populated here -->
+                    </div>
+                </div>
+
+                <!-- Smart Insights -->
+                <div class="card insights">
+                    <h3>AI Insights</h3>
+                    <div id="chatInsights" class="insight-content">
+                        <div class="loading">Generating insights...</div>
+                    </div>
+                </div>
+
+                <!-- Placeholder -->
+                <div class="card placeholder">
+                    <h3>Nutrition</h3>
+                    <div class="placeholder-content">
+                        <p>Coming soon - nutrition tracking integration</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <div id="logModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2 id="modalTitle">Log Activity</h2>
+                <form id="activityForm">
+                    <input type="hidden" id="activityType">
+                    
+                    <div class="form-group">
+                        <label for="duration">Duration (minutes):</label>
+                        <input type="number" id="duration" min="1">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="intensity">Intensity (1-10):</label>
+                        <input type="range" id="intensity" min="1" max="10" value="5">
+                        <span id="intensityValue">5</span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="notes">Notes:</label>
+                        <textarea id="notes" placeholder="Optional notes..."></textarea>
+                    </div>
+                    
+                    <div class="form-group" id="distanceGroup" style="display: none;">
+                        <label for="distance">Distance (miles):</label>
+                        <input type="number" id="distance" step="0.1" min="0">
+                    </div>
+                    
+                    <div class="form-group" id="weightGroup" style="display: none;">
+                        <label for="weight">Weight (lbs):</label>
+                        <input type="number" id="weight" step="0.1" min="0">
+                    </div>
+                    
+                    <button type="submit">Save Activity</button>
+                </form>
+            </div>
+        </div>
+
+        <div id="voiceModal" class="modal">
+            <div class="modal-content">
+                <span class="close-voice">&times;</span>
+                <h2>Voice Input</h2>
+                <div class="voice-status">
+                    <div id="voiceStatus">Click to start speaking...</div>
+                    <button id="startVoice" class="voice-record-btn">🎤 Start</button>
+                </div>
+                <div id="voiceTranscript" class="voice-transcript"></div>
+            </div>
+        </div>
+
+        <div id="goalsModal" class="modal">
+            <div class="modal-content">
+                <span class="close-goals">&times;</span>
+                <h2>Fitness Goals</h2>
+                <div class="goals-tabs">
+                    <button class="tab-btn active" data-tab="view">View Goals</button>
+                    <button class="tab-btn" data-tab="add">Add Goal</button>
+                </div>
+                
+                <div id="viewGoalsTab" class="tab-content active">
+                    <div id="existingGoals" class="existing-goals">
+                        <!-- Existing goals will be populated here -->
+                    </div>
+                </div>
+                
+                <div id="addGoalTab" class="tab-content">
+                    <form id="goalForm">
+                        <div class="form-group">
+                            <label for="goalType">Goal Type:</label>
+                            <select id="goalType">
+                                <option value="workout_frequency">Weekly Workouts</option>
+                                <option value="running_distance">Weekly Running Distance</option>
+                                <option value="weight_target">Weight Target</option>
+                                <option value="sleep_hours">Daily Sleep Hours</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="goalTarget">Target Value:</label>
+                            <input type="number" id="goalTarget" step="0.1" min="0" required>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="goalDeadline">Target Date:</label>
+                            <input type="date" id="goalDeadline" required>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="goalNotes">Notes (optional):</label>
+                            <textarea id="goalNotes" placeholder="Describe your goal..."></textarea>
+                        </div>
+                        
+                        <button type="submit">Create Goal</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div id="dataModal" class="modal">
+            <div class="modal-content">
+                <span class="close-data">&times;</span>
+                <h2>Data Management</h2>
+                <div class="data-tabs">
+                    <button class="tab-btn active" data-tab="export">Export Data</button>
+                    <button class="tab-btn" data-tab="import">Import Data</button>
+                    <button class="tab-btn" data-tab="stats">Statistics</button>
+                </div>
+                
+                <div id="exportTab" class="tab-content active">
+                    <div class="export-section">
+                        <h3>Export Your Data</h3>
+                        <p>Download your fitness data in different formats:</p>
+                        <div class="export-buttons">
+                            <button id="exportJSON" class="export-btn">📄 Export as JSON</button>
+                            <button id="exportCSV" class="export-btn">📊 Export as CSV</button>
+                        </div>
+                        <div class="export-options">
+                            <label>
+                                <input type="checkbox" id="includeActivities" checked> Include Activities
+                            </label>
+                            <label>
+                                <input type="checkbox" id="includeGoals" checked> Include Goals
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="importTab" class="tab-content">
+                    <div class="import-section">
+                        <h3>Import Data</h3>
+                        <p>Upload a previously exported JSON file to restore your data:</p>
+                        <div class="file-upload">
+                            <input type="file" id="importFile" accept=".json" style="display: none;">
+                            <button id="selectFileBtn" class="import-btn">📁 Select File</button>
+                            <span id="fileName" class="file-name"></span>
+                        </div>
+                        <button id="importBtn" class="import-btn" disabled>🔄 Import Data</button>
+                        <div class="import-warning">
+                            <p><strong>⚠️ Warning:</strong> Importing will merge with your existing data. Duplicate activities may be created.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="statsTab" class="tab-content">
+                    <div class="stats-section">
+                        <h3>Data Statistics</h3>
+                        <div class="data-stats">
+                            <div class="stat-item">
+                                <span class="stat-label">Total Activities:</span>
+                                <span id="totalActivities" class="stat-number">0</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Total Goals:</span>
+                                <span id="totalGoals" class="stat-number">0</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Data Size:</span>
+                                <span id="dataSize" class="stat-number">0 KB</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">First Activity:</span>
+                                <span id="firstActivity" class="stat-number">-</span>
+                            </div>
+                        </div>
+                        <button id="clearDataBtn" class="danger-btn">🗑️ Clear All Data</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
